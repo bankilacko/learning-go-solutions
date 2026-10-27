@@ -5,13 +5,21 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 
 	"splitdim/pkg/api"
+	kvstoredb "splitdim/pkg/db/kvstore"
 	"splitdim/pkg/db/local"
 )
 
 // db holds the database used by the HTTP handlers.
 var db api.DataLayer
+
+// KVStoreMode selects the data layer implementation.
+var KVStoreMode = "local"
+
+// KVStoreAddr is the address of the external key-value store.
+var KVStoreAddr = "localhost:8001"
 
 // TransferHandler implements the money transfer API.
 func TransferHandler(w http.ResponseWriter, r *http.Request) {
@@ -115,8 +123,23 @@ func ResetHandler(w http.ResponseWriter, r *http.Request) {
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
 
-	// Initialize the in-memory database.
-	db = local.NewDataLayer()
+	if mode := os.Getenv("KVSTORE_MODE"); mode != "" {
+		KVStoreMode = mode
+	}
+	if addr := os.Getenv("KVSTORE_ADDR"); addr != "" {
+		KVStoreAddr = addr
+	}
+
+	switch KVStoreMode {
+	case "kvstore":
+		log.Printf("Using the kvstore datalayer at %q", KVStoreAddr)
+		db = kvstoredb.NewDataLayer(KVStoreAddr)
+	case "local":
+		fallthrough
+	default:
+		log.Println("Using the local datalayer")
+		db = local.NewDataLayer()
+	}
 
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, "static/index.html")

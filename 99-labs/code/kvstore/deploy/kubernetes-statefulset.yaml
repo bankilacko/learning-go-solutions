@@ -19,6 +19,7 @@ spec:
       containers:
       - name: kvstore
         image: localhost/kvstore
+        imagePullPolicy: Never
         ports:
         - containerPort: 8081
           name: http-kvstore

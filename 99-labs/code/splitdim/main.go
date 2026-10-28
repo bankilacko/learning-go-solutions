@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"log"
 	"net/http"
@@ -24,7 +25,7 @@ var db api.DataLayer
 var KVStoreMode = "local"
 
 // KVStoreAddr is the address of the external key-value store.
-var KVStoreAddr = "localhost:8001"
+var KVStoreAddr = "localhost:8081"
 
 // TransferHandler implements the money transfer API.
 func TransferHandler(w http.ResponseWriter, r *http.Request) {
@@ -128,12 +129,22 @@ func ResetHandler(w http.ResponseWriter, r *http.Request) {
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
 
-	if mode := os.Getenv("KVSTORE_MODE"); mode != "" {
-		KVStoreMode = mode
+	modeDefault := os.Getenv("KVSTORE_MODE")
+	if modeDefault == "" {
+		modeDefault = "local"
 	}
-	if addr := os.Getenv("KVSTORE_ADDR"); addr != "" {
-		KVStoreAddr = addr
+
+	addrDefault := os.Getenv("KVSTORE_ADDR")
+	if addrDefault == "" {
+		addrDefault = "localhost:8081"
 	}
+
+	modeFlag := flag.String("mode", modeDefault, "data-layer mode")
+	addrFlag := flag.String("addr", addrDefault, "key-value store address")
+	flag.Parse()
+
+	KVStoreMode = *modeFlag
+	KVStoreAddr = *addrFlag
 
 	switch KVStoreMode {
 	case "kvstore":

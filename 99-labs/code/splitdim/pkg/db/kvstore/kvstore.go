@@ -2,13 +2,13 @@ package kvstore
 
 import (
 	"fmt"
-	"log"
 	"sort"
 	"strconv"
 	"time"
 
 	clientapi "kvstore/pkg/api"
 	"kvstore/pkg/client"
+	"resilient"
 
 	"splitdim/pkg/api"
 )
@@ -48,32 +48,66 @@ func (db *kvstore) setBalance(user string, amount int) error {
 	})
 }
 
+var defaultBackoff = resilient.Backoff{
+	Base:      50 * time.Millisecond,
+	Cap:       500 * time.Millisecond,
+	Jitter:    3,
+	NumTrials: 4,
+}
+
+var rollbackBackoff = resilient.Backoff{
+	Base:      10 * time.Millisecond,
+	Cap:       100 * time.Millisecond,
+	Jitter:    3,
+	NumTrials: 10,
+}
+
+func (db *kvstore) setBalanceForUser(
+	user string,
+	amount int,
+) resilient.Closure {
+	return func() error {
+		return db.setBalance(user, amount)
+	}
+}
+
 // Transfer registers a transfer between two users.
 func (db *kvstore) Transfer(t api.Transfer) error {
 	if t.Sender == "" || t.Receiver == "" || t.Sender == t.Receiver {
 		return fmt.Errorf("invalid transfer")
 	}
 
-	// Retry until the sender's balance update succeeds.
-	for {
-		err := db.setBalance(t.Sender, t.Amount)
-		if err == nil {
-			break
-		}
-
-		log.Printf("Retrying sender balance update: %v", err)
-		time.Sleep(100 * time.Millisecond)
+	setSender := resilient.WithRetry(
+		db.setBalanceForUser(t.Sender, t.Amount),
+		defaultBackoff,
+	)
+	if err := setSender(); err != nil {
+		return fmt.Errorf(
+			"transfer: could not set balance for user %q: %w",
+			t.Sender, err,
+		)
 	}
 
-	// Retry until the receiver's balance update succeeds.
-	for {
-		err := db.setBalance(t.Receiver, -t.Amount)
-		if err == nil {
-			break
+	setReceiver := resilient.WithRetry(
+		db.setBalanceForUser(t.Receiver, -t.Amount),
+		defaultBackoff,
+	)
+	if err := setReceiver(); err != nil {
+		rollback := resilient.WithRetry(
+			db.setBalanceForUser(t.Sender, -t.Amount),
+			rollbackBackoff,
+		)
+		if rollbackErr := rollback(); rollbackErr != nil {
+			return fmt.Errorf(
+				"transfer failed for receiver %q: %w; rollback failed for sender %q: %v",
+				t.Receiver, err, t.Sender, rollbackErr,
+			)
 		}
 
-		log.Printf("Retrying receiver balance update: %v", err)
-		time.Sleep(100 * time.Millisecond)
+		return fmt.Errorf(
+			"transfer: could not set balance for user %q: %w",
+			t.Receiver, err,
+		)
 	}
 
 	return nil

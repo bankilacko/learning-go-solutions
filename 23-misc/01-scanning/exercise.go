@@ -1,7 +1,8 @@
 package scanning
 
 import (
-	"io"
+    "io"
+    "unicode"
 )
 
 // DO NOT REMOVE THIS COMMENT
@@ -9,5 +10,14 @@ import (
 
 // counter reads a text and returns the counted values.
 func counter(reader io.Reader) int {
-	// INSERT YOUR CODE HERE
+    data, _ := io.ReadAll(reader)
+
+    count := 0
+    for _, char := range string(data) {
+        if unicode.IsLower(char) {
+            count++
+        }
+    }
+
+    return count
 }

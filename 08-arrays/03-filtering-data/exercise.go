@@ -5,5 +5,22 @@ package filteringdata
 
 // filterData filters a slice based in an index slice.
 func filterData(keys []string, indices []int) [10]string {
-	// INSERT YOUR CODE HERE
+    var result [10]string
+
+    if len(keys) != len(indices) {
+        return result
+    }
+
+    count := 0
+    for i, index := range indices {
+        if index%2 != 0 {
+            if count >= len(result) {
+                break
+            }
+            result[count] = keys[i]
+            count++
+        }
+    }
+
+    return result
 }

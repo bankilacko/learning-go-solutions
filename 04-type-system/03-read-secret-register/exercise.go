@@ -5,5 +5,8 @@ package readsecretregister
 
 // parseChannelControlRegister constructs 4 octets (8-bit long uint) based on the parameter register.
 func parseChannelControlRegister(charCtrl uint32) (uint8, uint8, uint8, uint8) {
-	// INSERT YOUR CODE HERE
+	return uint8(charCtrl),
+		uint8(charCtrl >> 8),
+		uint8(charCtrl >> 24),
+		uint8(charCtrl >> 16)
 }

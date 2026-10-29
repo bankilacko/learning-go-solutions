@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: splitdim-2
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: splitdim-2
+  template:
+    metadata:
+      labels:
+        app: splitdim-2
+    spec:
+      terminationGracePeriodSeconds: 600
+      containers:
+        - name: splitdim-2
+          image: localhost/splitdim
+          imagePullPolicy: Never
+          env:
+            - name: KVSTORE_MODE
+              valueFrom:
+                configMapKeyRef:
+                  name: splitdim-config
+                  key: kvstoreMode
+            - name: KVSTORE_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: splitdim-config
+                  key: kvstoreAddr
+                  optional: true
+          ports:
+            - containerPort: 8080
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: splitdim-2
+spec:
+  type: ClusterIP
+  selector:
+    app: splitdim-2
+  ports:
+    - port: 80
+      targetPort: 8080
